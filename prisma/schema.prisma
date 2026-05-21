@@ -1,0 +1,187 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum DeliveryMode {
+  TELEGRAM_FILE_ID
+  LOCAL_PATH
+}
+
+enum PaymentProvider {
+  YOOKASSA
+}
+
+enum PaymentStatus {
+  PENDING
+  WAITING_FOR_CAPTURE
+  SUCCEEDED
+  CANCELED
+  FAILED
+}
+
+enum PurchaseStatus {
+  ACTIVE
+  REVOKED
+}
+
+model User {
+  id           Int              @id @default(autoincrement())
+  telegramId   BigInt           @unique
+  username     String?
+  firstName    String?
+  lastName     String?
+  receiptEmail String?
+  role         UserRole         @default(USER)
+  payments     Payment[]
+  purchases    Purchase[]
+  adminActions AdminActionLog[] @relation("AdminActions")
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  slug        String   @unique
+  title       String
+  description String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(100)
+  bundles     Bundle[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model Bundle {
+  id             Int                   @id @default(autoincrement())
+  categoryId     Int
+  category       Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  slug           String?               @unique
+  title          String
+  description    String
+  priceAmount    Int
+  currency       String                @default("RUB")
+  isActive       Boolean               @default(false)
+  sortOrder      Int                   @default(100)
+  previews       BundlePreview[]
+  deliveryPhotos BundleDeliveryPhoto[]
+  delivery       BundleDelivery?
+  payments       Payment[]
+  purchases      Purchase[]
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([categoryId, isActive, sortOrder])
+}
+
+model BundlePreview {
+  id        Int      @id @default(autoincrement())
+  bundleId  Int
+  bundle    Bundle   @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  fileId    String
+  caption   String?
+  sortOrder Int      @default(100)
+  createdAt DateTime @default(now())
+
+  @@index([bundleId, sortOrder])
+}
+
+model BundleDelivery {
+  id            Int          @id @default(autoincrement())
+  bundleId      Int          @unique
+  bundle        Bundle       @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  mode          DeliveryMode
+  archiveFileId String?
+  localPath     String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model BundleDeliveryPhoto {
+  id        Int      @id @default(autoincrement())
+  bundleId  Int
+  bundle    Bundle   @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  fileId    String
+  caption   String?
+  sortOrder Int      @default(100)
+  createdAt DateTime @default(now())
+
+  @@index([bundleId, sortOrder])
+}
+
+model Payment {
+  id              Int             @id @default(autoincrement())
+  provider        PaymentProvider @default(YOOKASSA)
+  externalId      String?         @unique
+  status          PaymentStatus   @default(PENDING)
+  amount          Int
+  currency        String          @default("RUB")
+  confirmationUrl String?
+  idempotenceKey  String          @unique
+  rawPayload      String?
+  userId          Int
+  user            User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  categoryId      Int?
+  bundleId        Int
+  bundle          Bundle          @relation(fields: [bundleId], references: [id], onDelete: Restrict)
+  purchase        Purchase?
+  processedAt     DateTime?
+  deliveredAt     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([userId, status])
+  @@index([categoryId, status])
+  @@index([bundleId, status])
+}
+
+model Purchase {
+  id               Int            @id @default(autoincrement())
+  userId           Int
+  user             User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  bundleId         Int
+  bundle           Bundle         @relation(fields: [bundleId], references: [id], onDelete: Restrict)
+  paymentId        Int?           @unique
+  payment          Payment?       @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  status           PurchaseStatus @default(ACTIVE)
+  deliveredAt      DateTime?
+  deliveryAttempts Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([userId, bundleId])
+  @@index([userId, status])
+}
+
+model AdminActionLog {
+  id          Int      @id @default(autoincrement())
+  adminUserId Int?
+  adminUser   User?    @relation("AdminActions", fields: [adminUserId], references: [id], onDelete: SetNull)
+  action      String
+  entityType  String?
+  entityId    Int?
+  payload     String?
+  createdAt   DateTime @default(now())
+
+  @@index([adminUserId, createdAt])
+}
+
+model UserSession {
+  id         Int      @id @default(autoincrement())
+  telegramId BigInt   @unique
+  scene      String?
+  data       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}

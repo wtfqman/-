@@ -1,0 +1,40 @@
+{
+  "name": "telegram-photo-bundles-bot",
+  "version": "1.0.0",
+  "description": "Production-ready Telegram bot for selling photo bundles.",
+  "main": "src/main.js",
+  "scripts": {
+    "dev": "node src/main.js",
+    "start": "node src/main.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "prisma:seed": "prisma db seed",
+    "prisma:studio": "prisma studio",
+    "seed": "prisma db seed",
+    "normalize:catalog": "node scripts/normalizeCatalogData.js",
+    "import:bundles": "node scripts/importBundles.js",
+    "validate:catalog": "node scripts/validateCatalog.js",
+    "verify:telegram-files": "node scripts/verifyTelegramFileIds.js"
+  },
+  "keywords": [
+    "telegram",
+    "telegraf",
+    "prisma",
+    "sqlite",
+    "yookassa"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "dotenv": "^16.4.7",
+    "telegraf": "^4.16.3"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
+  },
+  "engines": {
+    "node": ">=18.18"
+  }
+}

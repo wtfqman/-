@@ -1,0 +1,140 @@
+{
+  "categories": [
+    {
+      "slug": "kids",
+      "title": "Детские",
+      "sortOrder": 10,
+      "isActive": true,
+      "bundles": [
+        {
+          "slug": "kids-block-1",
+          "title": "kids-block-1",
+          "description": "kids-block-1",
+          "priceRub": 1300,
+          "sortOrder": 10,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        },
+        {
+          "slug": "kids-block-2",
+          "title": "kids-block-2",
+          "description": "kids-block-2",
+          "priceRub": 1300,
+          "sortOrder": 20,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        }
+      ]
+    },
+    {
+      "slug": "adults",
+      "title": "Взрослые",
+      "sortOrder": 20,
+      "isActive": true,
+      "bundles": [
+        {
+          "slug": "adults-block-1",
+          "title": "adults-block-1",
+          "description": "adults-block-1",
+          "priceRub": 1300,
+          "sortOrder": 10,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        },
+        {
+          "slug": "adults-block-2",
+          "title": "adults-block-2",
+          "description": "adults-block-2",
+          "priceRub": 1300,
+          "sortOrder": 20,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        }
+      ]
+    },
+    {
+      "slug": "discharge",
+      "title": "Выписка",
+      "sortOrder": 30,
+      "isActive": true,
+      "bundles": [
+        {
+          "slug": "discharge-block-1",
+          "title": "discharge-block-1",
+          "description": "discharge-block-1",
+          "priceRub": 1300,
+          "sortOrder": 10,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        }
+      ]
+    },
+    {
+      "slug": "feb14",
+      "title": "14 февраля",
+      "sortOrder": 40,
+      "isActive": true,
+      "bundles": [
+        {
+          "slug": "feb14-block-1",
+          "title": "feb14-block-1",
+          "description": "feb14-block-1",
+          "priceRub": 1300,
+          "sortOrder": 10,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        }
+      ]
+    },
+    {
+      "slug": "holiday-23feb-8mar",
+      "title": "23 февраля / 8 марта",
+      "sortOrder": 50,
+      "isActive": true,
+      "bundles": [
+        {
+          "slug": "holiday-23feb-8mar-block-1",
+          "title": "holiday-23feb-8mar-block-1",
+          "description": "holiday-23feb-8mar-block-1",
+          "priceRub": 1300,
+          "sortOrder": 10,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        }
+      ]
+    },
+    {
+      "slug": "school",
+      "title": "Школа",
+      "sortOrder": 60,
+      "isActive": true,
+      "bundles": [
+        {
+          "slug": "school-block-1",
+          "title": "school-block-1",
+          "description": "school-block-1",
+          "priceRub": 1300,
+          "sortOrder": 10,
+          "isActive": true,
+          "previewFileIds": ["PASTE_REAL_WITH_LOGO_FILE_ID"],
+          "deliveryPhotoFileIds": ["PASTE_REAL_WITHOUT_LOGO_FILE_ID"],
+          "deliveryArchiveFileId": null
+        }
+      ]
+    }
+  ]
+}
