@@ -27,7 +27,23 @@ function withDeliveryPhotoCount(bundle) {
   };
 }
 
+function getNextSortOrder(items) {
+  const maxSortOrder = (items || []).reduce(
+    (max, item) => Math.max(max, Number(item.sortOrder) || 0),
+    0
+  );
+  return maxSortOrder + 10;
+}
+
 function createBundleRepository(prisma) {
+  async function findBundleById(id) {
+    const bundle = await prisma.bundle.findUnique({
+      where: { id: Number(id) },
+      include: bundleInclude(),
+    });
+    return withDeliveryPhotoCount(bundle);
+  }
+
   return {
     async listActiveByCategory(categoryId) {
       const bundles = await prisma.bundle.findMany({
@@ -57,12 +73,8 @@ function createBundleRepository(prisma) {
       });
     },
 
-    async findById(id) {
-      const bundle = await prisma.bundle.findUnique({
-        where: { id: Number(id) },
-        include: bundleInclude(),
-      });
-      return withDeliveryPhotoCount(bundle);
+    findById(id) {
+      return findBundleById(id);
     },
 
     async findActiveById(id) {
@@ -90,26 +102,89 @@ function createBundleRepository(prisma) {
       return withDeliveryPhotoCount(bundle);
     },
 
-    addPreview(bundleId, fileId, caption = null) {
+    async addPreview(bundleId, fileId, caption = null) {
+      const lastPreview = await prisma.bundlePreview.findFirst({
+        where: { bundleId: Number(bundleId) },
+        orderBy: [{ sortOrder: 'desc' }, { id: 'desc' }],
+      });
+
       return prisma.bundlePreview.create({
         data: {
           bundleId: Number(bundleId),
           fileId,
           caption,
-          sortOrder: 100,
+          sortOrder: getNextSortOrder(lastPreview ? [lastPreview] : []),
         },
       });
     },
 
-    addDeliveryPhoto(bundleId, fileId, caption = null) {
+    async addDeliveryPhoto(bundleId, fileId, caption = null) {
+      const lastDeliveryPhoto = await prisma.bundleDeliveryPhoto.findFirst({
+        where: { bundleId: Number(bundleId) },
+        orderBy: [{ sortOrder: 'desc' }, { id: 'desc' }],
+      });
+
       return prisma.bundleDeliveryPhoto.create({
         data: {
           bundleId: Number(bundleId),
           fileId,
           caption,
-          sortOrder: 100,
+          sortOrder: getNextSortOrder(lastDeliveryPhoto ? [lastDeliveryPhoto] : []),
         },
       });
+    },
+
+    async addPhotoPair(bundleId, previewFileId, deliveryPhotoFileId, caption = null) {
+      const bundle = await findBundleById(bundleId);
+      const previewSortOrder = getNextSortOrder(bundle?.previews);
+      const deliverySortOrder = getNextSortOrder(bundle?.deliveryPhotos);
+
+      const [preview, deliveryPhoto] = await prisma.$transaction([
+        prisma.bundlePreview.create({
+          data: {
+            bundleId: Number(bundleId),
+            fileId: previewFileId,
+            caption,
+            sortOrder: previewSortOrder,
+          },
+        }),
+        prisma.bundleDeliveryPhoto.create({
+          data: {
+            bundleId: Number(bundleId),
+            fileId: deliveryPhotoFileId,
+            caption,
+            sortOrder: deliverySortOrder,
+          },
+        }),
+      ]);
+
+      return { preview, deliveryPhoto };
+    },
+
+    async deletePhotoPairByNumber(bundleId, photoNumber) {
+      const bundle = await findBundleById(bundleId);
+      const index = Number(photoNumber) - 1;
+      const preview = bundle?.previews?.[index] || null;
+      const deliveryPhoto = bundle?.deliveryPhotos?.[index] || null;
+
+      const operations = [];
+      if (preview) {
+        operations.push(prisma.bundlePreview.delete({ where: { id: preview.id } }));
+      }
+      if (deliveryPhoto) {
+        operations.push(prisma.bundleDeliveryPhoto.delete({ where: { id: deliveryPhoto.id } }));
+      }
+
+      if (operations.length > 0) {
+        await prisma.$transaction(operations);
+      }
+
+      return {
+        preview,
+        deliveryPhoto,
+        previewCount: bundle?.previews?.length || 0,
+        deliveryPhotoCount: bundle?.deliveryPhotos?.length || 0,
+      };
     },
 
     upsertDelivery(bundleId, data) {

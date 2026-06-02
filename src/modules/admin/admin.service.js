@@ -1,6 +1,17 @@
 const { AppError } = require('../../utils/errors');
 const { parseRubToKopecks, requireFileId, requireText, slugify } = require('../../utils/validation');
 
+function parsePhotoNumber(value) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 1) {
+    throw new AppError('Invalid photo number', {
+      code: 'INVALID_PHOTO_NUMBER',
+      userMessage: 'Укажите номер фото целым числом от 1.',
+    });
+  }
+  return number;
+}
+
 function createAdminService({
   categoryRepository,
   bundleRepository,
@@ -168,6 +179,87 @@ function createAdminService({
         payload: { deliveryPhotoId: deliveryPhoto.id },
       });
       return deliveryPhoto;
+    },
+
+    async addPhotoPair(adminUser, bundleId, previewFileId, deliveryPhotoFileId) {
+      const safePreviewFileId = requireFileId(previewFileId);
+      const safeDeliveryPhotoFileId = requireFileId(deliveryPhotoFileId);
+
+      if (safePreviewFileId === safeDeliveryPhotoFileId) {
+        throw new AppError('Preview and delivery photo file ids are equal', {
+          code: 'PHOTO_PAIR_FILE_IDS_MATCH',
+          userMessage:
+            'Preview с логотипом и оригинал без логотипа должны быть разными фото.',
+        });
+      }
+
+      const bundle = await bundleRepository.findById(bundleId);
+      if (!bundle) {
+        throw new AppError('Bundle not found', {
+          code: 'BUNDLE_NOT_FOUND',
+          userMessage: 'Подборка с таким ID не найдена.',
+        });
+      }
+
+      const pair = await bundleRepository.addPhotoPair(
+        bundle.id,
+        safePreviewFileId,
+        safeDeliveryPhotoFileId
+      );
+
+      await log(adminUser, 'BUNDLE_PHOTO_PAIR_ADD', {
+        entityType: 'Bundle',
+        entityId: bundle.id,
+        payload: {
+          previewId: pair.preview.id,
+          deliveryPhotoId: pair.deliveryPhoto.id,
+        },
+      });
+
+      return pair;
+    },
+
+    async deletePhotoPair(adminUser, bundleId, photoNumber) {
+      const safePhotoNumber = parsePhotoNumber(photoNumber);
+      const bundle = await bundleRepository.findById(bundleId);
+      if (!bundle) {
+        throw new AppError('Bundle not found', {
+          code: 'BUNDLE_NOT_FOUND',
+          userMessage: 'Подборка с таким ID не найдена.',
+        });
+      }
+
+      const maxPhotoNumber = Math.max(
+        bundle.previews?.length || 0,
+        bundle.deliveryPhotos?.length || 0
+      );
+
+      if (safePhotoNumber > maxPhotoNumber) {
+        throw new AppError('Photo number not found', {
+          code: 'PHOTO_NUMBER_NOT_FOUND',
+          userMessage: `Фото №${safePhotoNumber} в этой подборке нет.`,
+        });
+      }
+
+      const deleted = await bundleRepository.deletePhotoPairByNumber(bundle.id, safePhotoNumber);
+      if (!deleted.preview && !deleted.deliveryPhoto) {
+        throw new AppError('Photo pair not found', {
+          code: 'PHOTO_PAIR_NOT_FOUND',
+          userMessage: `Фото №${safePhotoNumber} в этой подборке нет.`,
+        });
+      }
+
+      await log(adminUser, 'BUNDLE_PHOTO_PAIR_DELETE', {
+        entityType: 'Bundle',
+        entityId: bundle.id,
+        payload: {
+          photoNumber: safePhotoNumber,
+          previewId: deleted.preview?.id || null,
+          deliveryPhotoId: deleted.deliveryPhoto?.id || null,
+        },
+      });
+
+      return deleted;
     },
 
     async setLocalDelivery(adminUser, bundleId, localPath) {

@@ -3,6 +3,9 @@ const {
   adminCategoriesKeyboard,
   adminCategoryBundlesKeyboard,
   adminBundleKeyboard,
+  adminBundlePhotoEditorKeyboard,
+  adminConfirmDeletePhotoKeyboard,
+  getPhotoPageMeta,
 } = require('../keyboards/admin.keyboard');
 const { adminGlobalKeyboard, menuButtons } = require('../keyboards/mainMenu.keyboard');
 const { wrapHandler } = require('../middlewares/error.middleware');
@@ -102,6 +105,70 @@ function buildBundleAdminText(bundle) {
   return lines.join('\n');
 }
 
+function buildBundlePhotosText(bundle, page = 1) {
+  const meta = getPhotoPageMeta(bundle, page);
+  const previewCount = bundle.previews?.length || 0;
+  const deliveryPhotoCount = bundle.deliveryPhotos?.length || 0;
+  const lines = [
+    `Фото подборки: ${displayBundleTitle(bundle.title)}`,
+    `Preview с логотипом: ${previewCount}`,
+    `Оригиналы без логотипа: ${deliveryPhotoCount}`,
+  ];
+
+  if (previewCount !== deliveryPhotoCount) {
+    lines.push(
+      '',
+      'Внимание: количество preview и оригиналов отличается. Удаление по номеру уберёт то, что есть под этим номером в каждом списке.'
+    );
+  }
+
+  if (meta.totalPhotos === 0) {
+    lines.push('', 'Фото в подборке пока нет.');
+    return lines.join('\n');
+  }
+
+  lines.push(
+    '',
+    `Страница ${meta.page}/${meta.totalPages}: фото ${meta.start + 1}-${meta.end}.`,
+    'Нажмите номер, чтобы удалить это оформление из preview и оригиналов одновременно.'
+  );
+
+  return lines.join('\n');
+}
+
+async function sendAdminPreviewPage(ctx, bundle, page = 1) {
+  const meta = getPhotoPageMeta(bundle, page);
+  const previews = (bundle.previews || []).slice(meta.start, meta.end);
+  if (previews.length === 0 || !ctx.chat?.id) return;
+
+  if (previews.length === 1) {
+    try {
+      await ctx.telegram.sendPhoto(ctx.chat.id, previews[0].fileId, {
+        caption: `Фото ${meta.start + 1}`,
+      });
+    } catch (error) {
+      await ctx.reply(
+        'Не удалось показать preview этой страницы. Кнопки удаления всё равно работают по номерам.'
+      );
+    }
+    return;
+  }
+
+  const media = previews.map((preview, index) => ({
+    type: 'photo',
+    media: preview.fileId,
+    caption: `Фото ${meta.start + index + 1}`,
+  }));
+
+  try {
+    await ctx.telegram.sendMediaGroup(ctx.chat.id, media);
+  } catch (error) {
+    await ctx.reply(
+      'Не удалось показать preview этой страницы. Кнопки удаления всё равно работают по номерам.'
+    );
+  }
+}
+
 function buildCategoriesText(categories) {
   if (categories.length === 0) {
     return 'Активных категорий пока нет.';
@@ -194,6 +261,24 @@ async function showAdminBundle(ctx, services, bundleId) {
   await replyOrEdit(ctx, buildBundleAdminText(bundle), adminBundleKeyboard(bundle));
 }
 
+async function showAdminBundlePhotos(ctx, services, bundleId, page = 1, options = {}) {
+  assertAdmin(ctx);
+  await answerCallback(ctx);
+  await setAdminMode(ctx, services);
+  const bundle = await services.catalogService.getBundleForAdmin(bundleId);
+  const meta = getPhotoPageMeta(bundle, page);
+
+  if (options.sendPreviews !== false) {
+    await sendAdminPreviewPage(ctx, bundle, meta.page);
+  }
+
+  await replyOrEdit(
+    ctx,
+    buildBundlePhotosText(bundle, meta.page),
+    adminBundlePhotoEditorKeyboard(bundle, meta.page)
+  );
+}
+
 async function showAdminPayments(ctx, services) {
   assertAdmin(ctx);
   await answerCallback(ctx);
@@ -254,9 +339,16 @@ function registerAdminHandlers(bot, services) {
   );
 
   bot.action('admin:menu', wrapHandler((ctx) => showAdminMenu(ctx, services)));
+  bot.action('admin:noop', wrapHandler((ctx) => answerCallback(ctx)));
   bot.action('admin:categories', wrapHandler((ctx) => showAdminCategories(ctx, services)));
   bot.action(/^admin:category:(\d+)$/, wrapHandler((ctx) => showAdminCategory(ctx, services, Number(ctx.match[1]))));
   bot.action(/^admin:bundle:(\d+)$/, wrapHandler((ctx) => showAdminBundle(ctx, services, Number(ctx.match[1]))));
+  bot.action(
+    /^admin:bundle:photos:(\d+):(\d+)$/,
+    wrapHandler((ctx) =>
+      showAdminBundlePhotos(ctx, services, Number(ctx.match[1]), Number(ctx.match[2]))
+    )
+  );
 
   bot.action(
     'admin:category:add',
@@ -338,6 +430,25 @@ function registerAdminHandlers(bot, services) {
   );
 
   bot.action(
+    /^admin:bundle:photo:addpair:(\d+)$/,
+    wrapHandler(async (ctx) => {
+      assertAdmin(ctx);
+      await answerCallback(ctx);
+      await services.sessionRepository.set(ctx.from.id, 'ADMIN_ADD_PHOTO_PAIR_PREVIEW', {
+        bundleId: Number(ctx.match[1]),
+      });
+      await ctx.reply(
+        [
+          'Отправьте preview-фото с логотипом.',
+          'После него бот попросит оригинал без логотипа и добавит оба фото в подборку вместе.',
+          'Для отмены отправьте /cancel или нажмите «Назад».',
+        ].join('\n'),
+        adminGlobalKeyboard()
+      );
+    })
+  );
+
+  bot.action(
     /^admin:bundle:delivery:(\d+)$/,
     wrapHandler(async (ctx) => {
       assertAdmin(ctx);
@@ -352,6 +463,58 @@ function registerAdminHandlers(bot, services) {
           'Для отмены отправьте /cancel или нажмите «Назад».',
         ].join('\n'),
         adminGlobalKeyboard()
+      );
+    })
+  );
+
+  bot.action(
+    /^admin:bundle:photo:delete:(\d+):(\d+):(\d+)$/,
+    wrapHandler(async (ctx) => {
+      assertAdmin(ctx);
+      await answerCallback(ctx);
+      const bundleId = Number(ctx.match[1]);
+      const photoNumber = Number(ctx.match[2]);
+      const page = Number(ctx.match[3]);
+      const bundle = await services.catalogService.getBundleForAdmin(bundleId);
+      const preview = bundle.previews?.[photoNumber - 1];
+      const deliveryPhoto = bundle.deliveryPhotos?.[photoNumber - 1];
+
+      if (!preview && !deliveryPhoto) {
+        await showAdminBundlePhotos(ctx, services, bundleId, page, { sendPreviews: false });
+        return;
+      }
+
+      await replyOrEdit(
+        ctx,
+        [
+          `Удалить фото №${photoNumber} из подборки "${displayBundleTitle(bundle.title)}"?`,
+          '',
+          preview ? 'Preview с логотипом будет удалён.' : 'Preview под этим номером нет.',
+          deliveryPhoto ? 'Оригинал без логотипа будет удалён.' : 'Оригинала под этим номером нет.',
+        ].join('\n'),
+        adminConfirmDeletePhotoKeyboard(bundle.id, photoNumber, page)
+      );
+    })
+  );
+
+  bot.action(
+    /^admin:bundle:photo:confirm-delete:(\d+):(\d+):(\d+)$/,
+    wrapHandler(async (ctx) => {
+      assertAdmin(ctx);
+      await answerCallback(ctx);
+      const bundleId = Number(ctx.match[1]);
+      const photoNumber = Number(ctx.match[2]);
+      const page = Number(ctx.match[3]);
+
+      await services.adminService.deletePhotoPair(ctx.state.dbUser, bundleId, photoNumber);
+      const bundle = await services.catalogService.getBundleForAdmin(bundleId);
+      const meta = getPhotoPageMeta(bundle, page);
+
+      await sendAdminPreviewPage(ctx, bundle, meta.page);
+      await replyOrEdit(
+        ctx,
+        [`Фото №${photoNumber} удалено.`, '', buildBundlePhotosText(bundle, meta.page)].join('\n'),
+        adminBundlePhotoEditorKeyboard(bundle, meta.page)
       );
     })
   );
@@ -383,5 +546,6 @@ module.exports = {
   showAdminCategories,
   showAdminCategory,
   showAdminBundle,
+  showAdminBundlePhotos,
   showAdminPurchases,
 };

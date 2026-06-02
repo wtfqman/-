@@ -4,11 +4,13 @@ const {
   isGlobalMenuButton,
   menuButtons,
 } = require('../keyboards/mainMenu.keyboard');
+const { requireFileId } = require('../../utils/validation');
 const { wrapHandler } = require('../middlewares/error.middleware');
 const {
   assertAdmin,
   buildBundleAdminText,
   showAdminCategories,
+  showAdminBundlePhotos,
   showAdminMenu,
   showAdminPurchases,
 } = require('./admin.handler');
@@ -41,6 +43,10 @@ function extractFileInput(ctx) {
     kind: 'empty',
     value: '',
   };
+}
+
+function isPhotoFileInput(input) {
+  return input.kind === 'photo' || input.kind === 'text';
 }
 
 async function cancelAdminScene(ctx, services, message = 'Действие отменено.') {
@@ -160,6 +166,53 @@ function registerAdminStateHandlers(bot, services) {
           );
           await services.sessionRepository.clear(ctx.from.id);
           await ctx.reply(buildBundleAdminText(bundle), adminBundleKeyboard(bundle));
+          return;
+        }
+
+        case 'ADMIN_ADD_PHOTO_PAIR_PREVIEW': {
+          const input = extractFileInput(ctx);
+          if (!isPhotoFileInput(input)) {
+            await ctx.reply(
+              'Отправьте preview-фото с логотипом фото-сообщением или вставьте его file_id.',
+              adminGlobalKeyboard()
+            );
+            return;
+          }
+
+          const previewFileId = requireFileId(input.value);
+          await services.sessionRepository.set(ctx.from.id, 'ADMIN_ADD_PHOTO_PAIR_DELIVERY', {
+            ...session.data,
+            previewFileId,
+          });
+          await ctx.reply(
+            'Теперь отправьте оригинал без логотипа фото-сообщением или вставьте его file_id.',
+            adminGlobalKeyboard()
+          );
+          return;
+        }
+
+        case 'ADMIN_ADD_PHOTO_PAIR_DELIVERY': {
+          const input = extractFileInput(ctx);
+          if (!isPhotoFileInput(input)) {
+            await ctx.reply(
+              'Отправьте оригинал без логотипа фото-сообщением или вставьте его file_id.',
+              adminGlobalKeyboard()
+            );
+            return;
+          }
+
+          const deliveryPhotoFileId = requireFileId(input.value);
+          await services.adminService.addPhotoPair(
+            ctx.state.dbUser,
+            session.data.bundleId,
+            session.data.previewFileId,
+            deliveryPhotoFileId
+          );
+          await services.sessionRepository.clear(ctx.from.id);
+          await ctx.reply('Фото добавлено: preview и оригинал записаны вместе.');
+          await showAdminBundlePhotos(ctx, services, session.data.bundleId, 1, {
+            sendPreviews: false,
+          });
           return;
         }
 
