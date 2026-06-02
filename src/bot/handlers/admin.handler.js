@@ -15,9 +15,11 @@ const {
   formatPhotoCount,
   getBundlePhotoCount,
 } = require('../../utils/catalogDisplay');
+const { createLogger } = require('../../utils/logger');
 const { formatPrice, mentionUser } = require('../../utils/text');
 
 const ADMIN_MODE_SCENE = 'ADMIN_MENU';
+const logger = createLogger('admin-handler');
 
 function assertAdmin(ctx) {
   if (!ctx.state.isAdmin) {
@@ -41,7 +43,9 @@ async function isAdminMode(ctx, services) {
 
 async function answerCallback(ctx) {
   if (ctx.callbackQuery) {
-    await ctx.answerCbQuery().catch(() => null);
+    ctx.answerCbQuery().catch((error) => {
+      logger.warn({ error, from: ctx.from?.id }, 'Failed to answer admin callback');
+    });
   }
 }
 
@@ -147,9 +151,12 @@ async function sendAdminPreviewPage(ctx, bundle, page = 1) {
         caption: `Фото ${meta.start + 1}`,
       });
     } catch (error) {
-      await ctx.reply(
+      logger.warn({ error, bundleId: bundle.id, page: meta.page }, 'Failed to send admin preview');
+      ctx.reply(
         'Не удалось показать preview этой страницы. Кнопки удаления всё равно работают по номерам.'
-      );
+      ).catch((replyError) => {
+        logger.warn({ replyError, bundleId: bundle.id, page: meta.page }, 'Failed to report admin preview error');
+      });
     }
     return;
   }
@@ -163,10 +170,19 @@ async function sendAdminPreviewPage(ctx, bundle, page = 1) {
   try {
     await ctx.telegram.sendMediaGroup(ctx.chat.id, media);
   } catch (error) {
-    await ctx.reply(
+    logger.warn({ error, bundleId: bundle.id, page: meta.page }, 'Failed to send admin preview');
+    ctx.reply(
       'Не удалось показать preview этой страницы. Кнопки удаления всё равно работают по номерам.'
-    );
+    ).catch((replyError) => {
+      logger.warn({ replyError, bundleId: bundle.id, page: meta.page }, 'Failed to report admin preview error');
+    });
   }
+}
+
+function sendAdminPreviewPageInBackground(ctx, bundle, page = 1) {
+  sendAdminPreviewPage(ctx, bundle, page).catch((error) => {
+    logger.warn({ error, bundleId: bundle.id, page }, 'Admin preview background send failed');
+  });
 }
 
 function buildCategoriesText(categories) {
@@ -268,15 +284,15 @@ async function showAdminBundlePhotos(ctx, services, bundleId, page = 1, options 
   const bundle = await services.catalogService.getBundleForAdmin(bundleId);
   const meta = getPhotoPageMeta(bundle, page);
 
-  if (options.sendPreviews !== false) {
-    await sendAdminPreviewPage(ctx, bundle, meta.page);
-  }
-
   await replyOrEdit(
     ctx,
     buildBundlePhotosText(bundle, meta.page),
     adminBundlePhotoEditorKeyboard(bundle, meta.page)
   );
+
+  if (options.sendPreviews !== false) {
+    sendAdminPreviewPageInBackground(ctx, bundle, meta.page);
+  }
 }
 
 async function showAdminPayments(ctx, services) {
@@ -510,12 +526,12 @@ function registerAdminHandlers(bot, services) {
       const bundle = await services.catalogService.getBundleForAdmin(bundleId);
       const meta = getPhotoPageMeta(bundle, page);
 
-      await sendAdminPreviewPage(ctx, bundle, meta.page);
       await replyOrEdit(
         ctx,
         [`Фото №${photoNumber} удалено.`, '', buildBundlePhotosText(bundle, meta.page)].join('\n'),
         adminBundlePhotoEditorKeyboard(bundle, meta.page)
       );
+      sendAdminPreviewPageInBackground(ctx, bundle, meta.page);
     })
   );
 
